@@ -1,3 +1,4 @@
+
 blueprint:
   name: Zooz_controller_light_switch_scene
   description:
@@ -62,9 +63,11 @@ blueprint:
 trigger:
   - platform: homeassistant
     event: start
+    id: sync_led
 
   - platform: state
     entity_id: !input "light_switch"
+    id: sync_led
 
   - platform: device
     device_id: !input "scene_controller"
@@ -82,35 +85,45 @@ condition: []
 
 action:
   - choose:
+      # Scene button pressed: toggle the light only.
       - conditions:
           - condition: trigger
             id: !input "event_trigger_id"
         sequence:
-          - service: light.toggle
+          - action: light.toggle
             target:
               entity_id: !input "light_switch"
-  - choose:
-      - conditions:
-          - condition: state
-            entity_id: !input "light_switch"
-            state: "on"
-        sequence:
-          - service: zwave_js.set_config_parameter
-            data:
-              parameter: !input "led_config_parameter"
-              value: "2"
-            target:
-              device_id: !input "scene_controller"
-      - conditions:
-          - condition: state
-            entity_id: !input "light_switch"
-            state: "off"
-        sequence:
-          - service: zwave_js.set_config_parameter
-            data:
-              parameter: !input "led_config_parameter"
-              value: "3"
-            target:
-              device_id: !input "scene_controller"
 
-mode: single
+      # Home Assistant started or light state changed:
+      # synchronize the LED using the reported light state.
+      - conditions:
+          - condition: trigger
+            id: sync_led
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: state
+                    entity_id: !input "light_switch"
+                    state: "on"
+                sequence:
+                  - action: zwave_js.set_config_parameter
+                    data:
+                      parameter: !input "led_config_parameter"
+                      value: "2"
+                    target:
+                      device_id: !input "scene_controller"
+
+              - conditions:
+                  - condition: state
+                    entity_id: !input "light_switch"
+                    state: "off"
+                sequence:
+                  - action: zwave_js.set_config_parameter
+                    data:
+                      parameter: !input "led_config_parameter"
+                      value: "3"
+                    target:
+                      device_id: !input "scene_controller"
+
+mode: queued
+max: 10
